@@ -1,0 +1,16 @@
+# Imported ArduinoCore-API, HAL snapshot and TinyUSB code.
+# List path depths explicitly so the exclusions also work with ClangFormat 19.
+cores/arduino/api/*
+cores/arduino/api/*/*
+cores/arduino/api/*/*/*
+system/r328/Core/*/*
+system/r328/Drivers/*/*/*
+system/r328/boot/*/*
+libraries/USBSerial/src/class/*/*
+libraries/USBSerial/src/common/*
+libraries/USBSerial/src/device/*
+libraries/USBSerial/src/osal/*
+libraries/USBSerial/src/portable/*/*
+libraries/USBSerial/src/tusb.c
+libraries/USBSerial/src/tusb.h
+libraries/USBSerial/src/tusb_option.h

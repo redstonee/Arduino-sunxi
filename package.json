@@ -1,0 +1,10 @@
+{
+  "name": "framework-arduino-sunxi",
+  "version": "0.1.0",
+  "description": "Bare-metal Arduino framework for Allwinner SoCs",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/redstonee/Arduino-sunxi.git"
+  },
+  "keywords": ["framework", "arduino", "sunxi", "allwinner"]
+}

@@ -1,0 +1,8 @@
+{
+  "name": "USBSerial",
+  "version": "1.0.0",
+  "description": "TinyUSB CDC ACM serial device on the Allwinner R328 OTG port",
+  "frameworks": ["arduino"],
+  "platforms": ["sunxi", "arduino-sunxi"],
+  "headers": ["USBSerial.h"]
+}

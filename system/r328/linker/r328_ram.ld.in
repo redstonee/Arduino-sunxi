@@ -1,0 +1,131 @@
+OUTPUT_FORMAT("elf32-littlearm")
+OUTPUT_ARCH(arm)
+ENTRY(_start)
+
+MEMORY
+{
+    RAM (rwx) : ORIGIN = @R328_CPU0_RAM_ORIGIN@, LENGTH = @R328_CPU0_RAM_LENGTH@
+    CPU1_RAM (rw) : ORIGIN = @R328_CPU1_RAM_ORIGIN@, LENGTH = @R328_CPU1_RAM_LENGTH@
+}
+
+PHDRS
+{
+    code PT_LOAD FLAGS(5);
+    data PT_LOAD FLAGS(6);
+    cpu1 PT_LOAD FLAGS(6);
+}
+
+SECTIONS
+{
+    __image_start__ = ORIGIN(RAM);
+    .vectors ORIGIN(RAM) : ALIGN(32)
+    {
+        KEEP(*(.vectors))
+    } > RAM :code
+    .boot_header :
+    {
+        KEEP(*(.boot_header))
+    } > RAM :code
+    .text : ALIGN(4)
+    {
+        *(.text.startup*)
+        *(.text*)
+        *(.rodata*)
+        . = ALIGN(4);
+    } > RAM :code
+    .ARM.extab :
+    {
+        *(.ARM.extab*)
+    } > RAM :code
+    .ARM.exidx :
+    {
+        __exidx_start = .;
+        *(.ARM.exidx*)
+        __exidx_end = .;
+    } > RAM :code
+    .preinit_array : ALIGN(4)
+    {
+        PROVIDE_HIDDEN(__preinit_array_start = .);
+        KEEP(*(.preinit_array))
+        PROVIDE_HIDDEN(__preinit_array_end = .);
+    } > RAM :code
+    .init_array : ALIGN(4)
+    {
+        PROVIDE_HIDDEN(__init_array_start = .);
+        KEEP(*(SORT_BY_INIT_PRIORITY(.init_array.*)))
+        KEEP(*(.init_array))
+        PROVIDE_HIDDEN(__init_array_end = .);
+    } > RAM :code
+    .data : ALIGN(4)
+    {
+        __data_start__ = .;
+        *(.data*)
+        . = ALIGN(4);
+        __data_end__ = .;
+    } > RAM :data
+    __data_load__ = LOADADDR(.data);
+    __image_end__ = .;
+    /* CPU1 globals are explicitly selected; no hole in the downloadable BIN.
+       The .bss prefix also rejects nonzero initializers at assembly time. */
+    .cpu1_bss ORIGIN(CPU1_RAM) (NOLOAD) : ALIGN(8)
+    {
+        __cpu1_bss_start__ = .;
+        KEEP(*(.bss.cpu1 .bss.cpu1.*))
+        . = ALIGN(8);
+        __cpu1_bss_end__ = .;
+    } > CPU1_RAM :cpu1
+    .cpu1_noinit (NOLOAD) : ALIGN(8)
+    {
+        KEEP(*(.noinit.cpu1 .noinit.cpu1.*))
+        . = ALIGN(8);
+    } > CPU1_RAM :cpu1
+    __cpu1_static_end__ = .;
+    .bss ALIGN(__image_end__, 8) (NOLOAD) :
+    {
+        __bss_start__ = .;
+        *(.bss*)
+        *(COMMON)
+        . = ALIGN(8);
+        __bss_end__ = .;
+    } > RAM :data
+    .noinit (NOLOAD) : ALIGN(8)
+    {
+        *(.noinit*)
+        . = ALIGN(8);
+    } > RAM :data
+    __static_end__ = .;
+    __cpu0_ram_start__ = ORIGIN(RAM);
+    __cpu0_ram_end__ = ORIGIN(RAM) + LENGTH(RAM);
+    __cpu1_ram_start__ = ORIGIN(CPU1_RAM);
+    __cpu1_ram_end__ = ORIGIN(CPU1_RAM) + LENGTH(CPU1_RAM);
+    /* newlib heap grows through unused RAM, below every reserved mode stack. */
+    __stack_top__ = ORIGIN(RAM) + LENGTH(RAM);
+    __svc_stack_top__ = __stack_top__;
+    __irq_stack_top__ = __svc_stack_top__ - @R328_CPU0_SVC_STACK_SIZE@;
+    __fiq_stack_top__ = __irq_stack_top__ - @R328_CPU0_IRQ_STACK_SIZE@;
+    __abt_stack_top__ = __fiq_stack_top__ - @R328_CPU0_FIQ_STACK_SIZE@;
+    __und_stack_top__ = __abt_stack_top__ - @R328_CPU0_ABT_STACK_SIZE@;
+    __stack_bottom__ = __und_stack_top__ - @R328_CPU0_UND_STACK_SIZE@;
+    __heap_start__ = ALIGN(__static_end__, 8);
+    __heap_end__ = __stack_bottom__;
+    __cpu1_svc_stack_top__ = __cpu1_ram_end__;
+    __cpu1_irq_stack_top__ = __cpu1_svc_stack_top__ - @R328_CPU1_SVC_STACK_SIZE@;
+    __cpu1_fiq_stack_top__ = __cpu1_irq_stack_top__ - @R328_CPU1_IRQ_STACK_SIZE@;
+    __cpu1_abt_stack_top__ = __cpu1_fiq_stack_top__ - @R328_CPU1_FIQ_STACK_SIZE@;
+    __cpu1_und_stack_top__ = __cpu1_abt_stack_top__ - @R328_CPU1_ABT_STACK_SIZE@;
+    __cpu1_stack_bottom__ = __cpu1_und_stack_top__ - @R328_CPU1_UND_STACK_SIZE@;
+    __cpu1_free_start__ = ALIGN(__cpu1_static_end__, 8);
+    __cpu1_free_end__ = __cpu1_stack_bottom__;
+    /DISCARD/ :
+    {
+        *(.comment)
+        *(.note*)
+    }
+    ASSERT((ORIGIN(RAM) & 31) == 0, "RAM origin must be vector aligned")
+    ASSERT((LENGTH(RAM) & 7) == 0, "RAM length must preserve stack alignment")
+    ASSERT(__static_end__ <= __stack_bottom__, "Firmware overlaps reserved stacks")
+    ASSERT(__heap_start__ <= __heap_end__, "No RAM available for heap")
+    ASSERT(__cpu0_ram_end__ == __cpu1_ram_start__, "CPU partitions must be adjacent")
+    ASSERT((__cpu1_ram_start__ & 31) == 0, "CPU1 RAM origin must be 32-byte aligned")
+    ASSERT(__cpu1_free_start__ <= __cpu1_free_end__, "CPU1 data overlaps reserved stacks")
+}

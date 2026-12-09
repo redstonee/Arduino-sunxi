@@ -1,0 +1,32 @@
+{
+  "regions": {
+    "SRAM": {
+      "cpu0_size": "0x18000",
+      "cpu1_size": "0x8000"
+    },
+    "SRAM_DIRECT": {
+      "cpu0_size": "0x8000",
+      "cpu1_size": "0x0"
+    },
+    "DDR": {
+      "cpu0_size": "0x04000000",
+      "cpu1_size": "0x04000000"
+    }
+  },
+  "stacks": {
+    "cpu0": {
+      "svc": 8192,
+      "irq": 2048,
+      "fiq": 512,
+      "abt": 512,
+      "und": 512
+    },
+    "cpu1": {
+      "svc": 8192,
+      "irq": 2048,
+      "fiq": 512,
+      "abt": 512,
+      "und": 512
+    }
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "name": "SDIO",
+  "version": "1.0.0",
+  "description": "R328 SMHC1 SDIO host with CMD52 and CMD53",
+  "frameworks": ["arduino"],
+  "platforms": ["sunxi", "arduino-sunxi"],
+  "headers": ["SDIO.h"]
+}

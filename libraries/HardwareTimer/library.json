@@ -1,0 +1,8 @@
+{
+  "name": "HardwareTimer",
+  "version": "1.0.0",
+  "description": "Periodic and one-shot hardware timers for Allwinner R328",
+  "frameworks": ["arduino"],
+  "platforms": ["sunxi", "arduino-sunxi"],
+  "headers": ["HardwareTimer.h"]
+}

@@ -1,6 +1,9 @@
 #include "Arduino.h"
 
-SunxiSerial::SunxiSerial(UART_TypeDef *port, sunxi::AlternatePin tx, sunxi::AlternatePin rx)
+namespace arduino
+{
+
+HardwareSerial::HardwareSerial(UART_TypeDef *port, sunxi::AlternatePin tx, sunxi::AlternatePin rx)
     : _tx(tx), _rx(rx)
 {
     _handle.Instance = port;
@@ -9,7 +12,7 @@ SunxiSerial::SunxiSerial(UART_TypeDef *port, sunxi::AlternatePin tx, sunxi::Alte
     _handle.Context = this;
 }
 
-bool SunxiSerial::setPins(uint8_t rx, uint8_t tx)
+bool HardwareSerial::setPins(uint8_t rx, uint8_t tx)
 {
     if (_active)
     {
@@ -25,7 +28,7 @@ bool SunxiSerial::setPins(uint8_t rx, uint8_t tx)
     return true;
 }
 
-void SunxiSerial::begin(unsigned long baud, uint16_t config)
+void HardwareSerial::begin(unsigned long baud, uint16_t config)
 {
     const uint32_t data = (config & SERIAL_DATA_MASK) >> 8;
     const uint32_t stop = config & SERIAL_STOP_BIT_MASK;
@@ -79,7 +82,7 @@ void SunxiSerial::begin(unsigned long baud, uint16_t config)
     }
 }
 
-void SunxiSerial::end()
+void HardwareSerial::end()
 {
     if (!_active)
     {
@@ -96,9 +99,9 @@ void SunxiSerial::end()
     sunxi::release(_rx);
 }
 
-void SunxiSerial::receive(UART_HandleTypeDef *handle)
+void HardwareSerial::receive(UART_HandleTypeDef *handle)
 {
-    auto &port = *static_cast<SunxiSerial *>(handle->Context);
+    auto &port = *static_cast<HardwareSerial *>(handle->Context);
     const uint8_t next = port._head + 1;
     if (next != port._tail)
     {
@@ -109,26 +112,26 @@ void SunxiSerial::receive(UART_HandleTypeDef *handle)
     recover(handle);
 }
 
-void SunxiSerial::recover(UART_HandleTypeDef *handle)
+void HardwareSerial::recover(UART_HandleTypeDef *handle)
 {
-    auto &port = *static_cast<SunxiSerial *>(handle->Context);
+    auto &port = *static_cast<HardwareSerial *>(handle->Context);
     if (port._active)
     {
         HAL_UART_Receive_IT(handle, &port._next, 1);
     }
 }
 
-int SunxiSerial::available()
+int HardwareSerial::available()
 {
     return static_cast<uint8_t>(_head - _tail);
 }
 
-int SunxiSerial::availableForWrite()
+int HardwareSerial::availableForWrite()
 {
     return _active ? HAL_UART_GetTxFifoSpace(&_handle) : 0;
 }
 
-int SunxiSerial::peek()
+int HardwareSerial::peek()
 {
     if (!available())
     {
@@ -138,7 +141,7 @@ int SunxiSerial::peek()
     return _buffer[_tail];
 }
 
-int SunxiSerial::read()
+int HardwareSerial::read()
 {
     const int result = peek();
     if (result >= 0)
@@ -148,7 +151,7 @@ int SunxiSerial::read()
     return result;
 }
 
-void SunxiSerial::flush()
+void HardwareSerial::flush()
 {
     if (_active)
     {
@@ -158,17 +161,17 @@ void SunxiSerial::flush()
     }
 }
 
-void SunxiSerial::flushReceiveBuffer()
+void HardwareSerial::flushReceiveBuffer()
 {
     _tail = _head;
 }
 
-size_t SunxiSerial::write(uint8_t byte)
+size_t HardwareSerial::write(uint8_t byte)
 {
     return write(&byte, 1);
 }
 
-size_t SunxiSerial::write(const uint8_t *data, size_t size)
+size_t HardwareSerial::write(const uint8_t *data, size_t size)
 {
     if (!_active || !data)
     {
@@ -197,6 +200,8 @@ size_t SunxiSerial::write(const uint8_t *data, size_t size)
     }
     return sent;
 }
+
+} // namespace arduino
 
 __attribute__((weak)) void serialEvent() {}
 __attribute__((weak)) void serialEvent1() {}

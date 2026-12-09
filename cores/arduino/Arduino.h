@@ -21,6 +21,7 @@ extern "C"
     pin_size_t analogInputToDigitalPin(int channel);
 #ifdef __cplusplus
 }
+#include "api/HardwareSerial.h"
 #include "variant.h"
 using namespace arduino;
 #endif

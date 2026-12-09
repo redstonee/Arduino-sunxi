@@ -120,7 +120,8 @@ static int execute(const FelNorMailbox *request, uint32_t *detail, uint32_t *com
         return result;
     }
     *detail = ((uint32_t)id[0] << 16) | ((uint32_t)id[1] << 8) | id[2];
-    if (*detail != 0xEF4017U && *detail != 0xEF7017U)
+    if (id[0] != 0xEFU || (id[1] != 0x40U && id[1] != 0x70U) ||
+        id[2] != __builtin_ctz(NOR_SIZE))
     {
         return FEL_NOR_ID;
     }

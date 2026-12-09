@@ -7,13 +7,14 @@ from pathlib import Path
 
 FRAMEWORK = Path(__file__).resolve().parents[1]
 HAL = FRAMEWORK / "system" / "r328"
+sys.path.append(str(HAL / "tools"))
 
 
 def toolchain_command(directory, tool):
     return str(directory / ("arm-none-eabi-" + tool)) if directory else "arm-none-eabi-" + tool
 
 
-def helper(args, name, folder, sources, thumb=False):
+def helper(args, name, folder, sources, thumb=False, flash_size=None):
     source_dir = HAL / "boot" / folder
     elf = args.build_dir / (name + ".elf")
     binary = elf.with_suffix(".bin")
@@ -33,6 +34,8 @@ def helper(args, name, folder, sources, thumb=False):
         "-nostdlib",
         "-Wl,--gc-sections,--build-id=none,--fatal-warnings,-z,noexecstack",
     ]
+    if flash_size is not None:
+        flags.append(f"-DNOR_SIZE={flash_size}U")
     subprocess.run(
         [
             toolchain_command(args.toolchain, "gcc"),
@@ -100,20 +103,40 @@ def dram(args):
 
 
 def nor(args):
+    from r328_nor import parse_flash_size
+
+    flash_size = parse_flash_size(args.flash_size)
     helper_manifest = args.build_dir / "fel-nor-helper.json"
-    helper_args = ["--helper-manifest", helper_manifest, "--xfel", args.xfel]
+    helper_args = [
+        "--helper-manifest",
+        helper_manifest,
+        "--xfel",
+        args.xfel,
+        "--flash-size",
+        str(flash_size),
+    ]
     if args.dry_run:
         helper_args.append("--dry-run")
-    if args.operation == "probe":
-        elf, binary = helper(args, "fel_nor", "nor", ["fel_nor.c", "fel_nor_entry.S"], thumb=True)
+    if args.operation != "package":
+        elf, binary = helper(
+            args,
+            "fel_nor",
+            "nor",
+            ["fel_nor.c", "fel_nor_entry.S"],
+            thumb=True,
+            flash_size=flash_size,
+        )
         hal_tool(
             "fel_nor", "package", "--binary", binary, "--elf", elf, "--manifest", helper_manifest
         )
+    if args.operation == "probe":
         hal_tool("fel_nor", "probe", *helper_args)
         return
 
     boot0 = find_boot0(args.boot0)
-    reader_elf, reader_bin = helper(args, "boot0_nor", "nor", ["boot0_nor.c"], thumb=True)
+    reader_elf, reader_bin = helper(
+        args, "boot0_nor", "nor", ["boot0_nor.c"], thumb=True, flash_size=flash_size
+    )
     image = args.build_dir / "firmware-nor.bin"
     manifest = args.build_dir / "firmware-nor.json"
     hal_tool(
@@ -123,6 +146,8 @@ def nor(args):
         boot0,
         "--profile",
         HAL / "prebuilt/r328/spinor.json",
+        "--flash-size",
+        str(flash_size),
         "--reader",
         reader_bin,
         "--reader-elf",
@@ -143,10 +168,6 @@ def nor(args):
         manifest,
     )
     if args.operation != "package":
-        elf, binary = helper(args, "fel_nor", "nor", ["fel_nor.c", "fel_nor_entry.S"], thumb=True)
-        hal_tool(
-            "fel_nor", "package", "--binary", binary, "--elf", elf, "--manifest", helper_manifest
-        )
         hal_tool("fel_nor", args.operation, *helper_args, "--image", image, "--manifest", manifest)
 
 
@@ -161,6 +182,7 @@ def main():
     parser.add_argument("--binary", type=Path, help="Defaults to BUILD_DIR/firmware.bin")
     parser.add_argument("--toolchain", type=Path, help="GNU Arm bin directory, or use PATH")
     parser.add_argument("--boot0", type=Path, help="Override the bundled R328 boot0 image")
+    parser.add_argument("--flash-size", default="8MB", help="SPI NOR capacity, e.g. 16MB")
     parser.add_argument("--boot-uart", choices=("PH0_PH1", "PB8_PB9"), default="PH0_PH1")
     parser.add_argument("--xfel", default="xfel")
     parser.add_argument(

@@ -38,17 +38,17 @@ pio run -d Arduino-sunxi/examples/BringUp -e nor  -t fel-dry-run
 # 初始化 DDR，通过 FEL 下载、完整回读并执行
 pio run -d Arduino-sunxi/examples/BringUp -e dram -t upload
 
-# 探测 W25Q64
+# 探测 SPI NOR
 pio run -d Arduino-sunxi/examples/BringUp -e nor -t nor-probe
 
-# 擦写 W25Q64，随后完整回读校验
+# 擦写 SPI NOR，随后完整回读校验
 pio run -d Arduino-sunxi/examples/BringUp -e nor -t upload
 ```
 
 - `fel-dram` 复用 SRAM loader 初始化 128 MiB DDR，写入和回读整个 BIN 后启动应用。Flash 保留原有内容。下一次下载需要重新进入 FEL。
-- **`fel-nor` 会擦除并覆盖整颗 8 MiB W25Q64。** 支持 JEDEC ID `EF 40 17` 和 `EF 70 17`。运行 `nor-verify` 可以单独完整回读校验。校验完成后松开 FEL 键复位或重新上电，由 boot0 启动 sketch。应用包从 NOR 偏移 `0x10000` 开始，原始 `firmware.bin` 的可用空间约为 7.94 MiB。
+- **`fel-nor` 会擦除并覆盖所配置容量的整颗 SPI NOR。** 默认是 W25Q64（8 MiB），可在对应的 PlatformIO 环境设置 `board_upload.flash_size = 16MB`。支持 `1MB`、`2MB`、`4MB`、`8MB`、`16MB`，均按 MiB 计算。擦写前会核对 Winbond JEDEC ID（`EF 40 xx` 或 `EF 70 xx`）及容量。应用包从 `0x10000` 开始，默认容量下 `firmware.bin` 的可用空间约为 7.94 MiB。运行 `nor-verify` 可单独回读校验。校验通过后复位或重新上电，由 boot0 启动 sketch。
 - `dram-image` 打包 DRAM 下载文件，`nor-image` 生成 `firmware-nor.bin` 和校验清单。两者都可以在无设备时执行。`custom_boot_uart = PB8_PB9` 可以更改 NOR boot0 日志引脚，默认 `PH0_PH1`。sketch 自己设置 UART 引脚。
-- 也可以直接调用 [upload.py](tools/upload.py)。它接受显式的 ELF、BIN、boot0、xfel 和 GNU Arm 工具路径。
+- 也可以直接调用 `upload.py`，通过 `--flash-size 16MB` 指定容量，或指定 ELF、BIN、boot0、xfel 和 GNU Arm 工具路径。 [upload.py](tools/upload.py)
 
 ```sh
 python3 Arduino-sunxi/tools/upload.py dram run --build-dir /path/to/.pio/build/r328s3 --dry-run

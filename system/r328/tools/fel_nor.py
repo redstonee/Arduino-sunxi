@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Program W25Q64 using stock xfel read/write/exec and a returning SRAM helper."""
+"""Program SPI NOR using stock xfel read/write/exec and a returning SRAM helper."""
 
 from __future__ import annotations
 
@@ -16,6 +16,7 @@ import zlib
 from pathlib import Path
 
 from nand_image import check_boot0, check_stamped, require, validate_elf, write_file
+from r328_nor import CAPACITY, MIB, flash_model, parse_flash_size
 
 ENTRY = 0x28000
 MAILBOX = 0x29000
@@ -25,7 +26,6 @@ STACK_BOTTOM = 0x2F000
 STACK_TOP = 0x30000
 MAGIC = 0x524F4E46
 CHIP_ID = 0x00182100
-CAPACITY = 0x800000
 ERASE_SIZE = 0x10000
 FOOTER = struct.pack(
     "<8s8I", b"R328NOR1", ENTRY, MAILBOX, BUFFER, BUFFER_SIZE, STACK_BOTTOM, STACK_TOP, MAGIC, 1
@@ -38,7 +38,7 @@ ERRORS = {
     3: "address/length out of range",
     4: "SPI FIFO error or timeout",
     5: "Flash BUSY timeout",
-    6: "expected W25Q64 JEDEC EF4017 or EF7017",
+    6: "JEDEC ID does not match the configured Winbond NOR capacity",
     7: "Flash write protection / WEL rejected",
     8: "SRAM command/data CRC mismatch",
     9: "CPU0 with MMU/D-cache off required",
@@ -107,26 +107,26 @@ def load_helper(manifest, *, footer=FOOTER, kind="nor"):
     return data
 
 
-def load_image(image, manifest):
+def load_image(image, manifest, capacity=CAPACITY):
     report = json.loads(manifest.read_text())
     require(
         report.get("format") == "r328-spinor-linear-v1"
-        and report.get("model") == "W25Q64"
-        and report.get("image_length") == CAPACITY
+        and report.get("model") == flash_model(capacity)
+        and report.get("image_length") == capacity
         and report.get("boot0_offset") == 0
         and report.get("boot0_length") == 32768
         and report.get("package_offset") == ERASE_SIZE,
-        "Expected complete W25Q64 NOR image manifest",
+        "Expected complete NOR image manifest matching the configured flash size",
     )
     data = image.read_bytes()
     require(
-        len(data) == CAPACITY and digest(data) == report["sha256"]["image"],
+        len(data) == capacity and digest(data) == report["sha256"]["image"],
         "NOR image differs from manifest",
     )
     check_boot0(data[:32768])
     length = report["package_length"]
     require(
-        isinstance(length, int) and 4096 <= length <= CAPACITY - ERASE_SIZE and length % 4096 == 0,
+        isinstance(length, int) and 4096 <= length <= capacity - ERASE_SIZE and length % 4096 == 0,
         "Invalid TOC length",
     )
     check_stamped(data[ERASE_SIZE : ERASE_SIZE + length], 20)
@@ -145,16 +145,17 @@ class Session:
     magic = MAGIC
     errors = ERRORS
     medium = "NOR"
-    accepted_ids = (0xEF4017, 0xEF7017)
-    description = "W25Q64, 8 MiB"
 
     def invoke(self, *args):
         return invoke(self.xfel, *args)
 
-    def __init__(self, xfel, directory):
+    def __init__(self, xfel, directory, capacity=CAPACITY):
         self.xfel = xfel
         self.directory = Path(directory)
         self.sequence = 0
+        density = capacity.bit_length() - 1
+        self.accepted_ids = (0xEF4000 | density, 0xEF7000 | density)
+        self.description = f"{flash_model(capacity)}, {capacity // MIB} MiB"
 
     def write(self, address, data):
         path = self.directory / "upload.bin"
@@ -225,7 +226,7 @@ class Session:
 
 
 def verify(session, image):
-    for address in range(0, CAPACITY, BUFFER_SIZE):
+    for address in range(0, len(image), BUFFER_SIZE):
         expected = image[address : address + BUFFER_SIZE]
         session.command(READ, address, len(expected))
         actual = session.read(BUFFER, len(expected))
@@ -234,18 +235,28 @@ def verify(session, image):
             raise ValueError(
                 f"NOR verify mismatch at 0x{address + index:06x}: expected {expected[index]:02x}, read {actual[index]:02x}"
             )
-        if (address + len(expected)) % 0x100000 == 0:
-            print(f"Verify {(address + len(expected)) // 0x100000}/8 MiB", flush=True)
+        if (address + len(expected)) % MIB == 0:
+            print(f"Verify {(address + len(expected)) // MIB}/{len(image) // MIB} MiB", flush=True)
     print(f"Full NOR readback PASS, SHA256 {digest(image)}", flush=True)
 
 
-def run(command, helper_manifest, xfel="xfel", image=None, manifest=None, dry_run=False):
+def run(
+    command,
+    helper_manifest,
+    xfel="xfel",
+    image=None,
+    manifest=None,
+    dry_run=False,
+    flash_size=CAPACITY,
+):
     require(command in ("probe", "flash", "verify"), "Unknown command")
+    capacity = parse_flash_size(flash_size)
+    size_mib = capacity // MIB
     helper = load_helper(helper_manifest)
     data = None
     if command != "probe":
         require(image is not None and manifest is not None, "Image and manifest required")
-        data = load_image(image, manifest)
+        data = load_image(image, manifest, capacity)
     if dry_run:
         print(
             f"FEL NOR {command} inputs OK: helper {len(helper)} bytes, SRAM 0x28000–0x2ffff; no USB access"
@@ -254,27 +265,27 @@ def run(command, helper_manifest, xfel="xfel", image=None, manifest=None, dry_ru
     changed = False
     try:
         with tempfile.TemporaryDirectory(prefix="r328-fel-nor-") as directory:
-            session = Session(xfel, directory)
+            session = Session(xfel, directory, capacity)
             session.connect(helper)
             if command == "probe":
                 return
             if command == "flash":
-                print("Erasing complete W25Q64 (8 MiB)...", flush=True)
-                for address in range(0, CAPACITY, ERASE_SIZE):
+                print(f"Erasing complete {session.description}...", flush=True)
+                for address in range(0, capacity, ERASE_SIZE):
                     changed = True  # An exec failure may still have started erasing.
                     session.command(ERASE, address, ERASE_SIZE)
-                    if (address + ERASE_SIZE) % 0x100000 == 0:
-                        print(f"Erase {(address + ERASE_SIZE) // 0x100000}/8 MiB", flush=True)
+                    if (address + ERASE_SIZE) % MIB == 0:
+                        print(f"Erase {(address + ERASE_SIZE) // MIB}/{size_mib} MiB", flush=True)
                 programmed = 0
-                for address in range(0, CAPACITY, BUFFER_SIZE):
+                for address in range(0, capacity, BUFFER_SIZE):
                     block = data[address : address + BUFFER_SIZE]
                     if block != b"\xff" * len(block):
                         session.command(PROGRAM, address, len(block), block)
                         programmed += len(block)
-                        if (address + len(block)) % 0x100000 == 0:
+                        if (address + len(block)) % MIB == 0:
                             print(f"Programmed through 0x{address + len(block):06x}", flush=True)
                 print(
-                    f"Programmed {programmed} bytes; checking all 8 MiB including erased gaps.",
+                    f"Programmed {programmed} bytes; checking all {size_mib} MiB including erased gaps.",
                     flush=True,
                 )
             verify(session, data)
@@ -304,6 +315,7 @@ def main():
         item.add_argument("--helper-manifest", type=Path, required=True)
         item.add_argument("--xfel", default="xfel")
         item.add_argument("--dry-run", action="store_true")
+        item.add_argument("--flash-size", default=CAPACITY, help="SPI NOR capacity, e.g. 16MB")
         if command != "probe":
             item.add_argument("--image", type=Path, required=True)
             item.add_argument("--manifest", type=Path, required=True)
@@ -318,6 +330,7 @@ def main():
             getattr(args, "image", None),
             getattr(args, "manifest", None),
             args.dry_run,
+            args.flash_size,
         )
 
 

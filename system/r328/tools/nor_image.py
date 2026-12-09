@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Pack W25Q64 cold boot: BROM -> boot0 DDR init -> source NOR reader -> app.
+"""Pack SPI NOR cold boot: BROM -> boot0 DDR init -> source NOR reader -> app.
 
-The 8 MiB output is a linear SPI NOR programmer image, starting at flash 0.
+The output is a full-capacity linear SPI NOR programmer image, starting at flash 0.
 Only the hash-locked original boot0 prebuilt is required; the NOR reader is
 built from boot/nor/boot0_nor.c and replaces the unused NAND reader.
 """
@@ -28,10 +28,10 @@ from nand_image import (
     validate_elf,
     write_file,
 )
+from r328_nor import CAPACITY, flash_model, parse_flash_size
 
 PATCH_OFFSET = 0x5564
 DISPATCH_OFFSET = 0x60C0
-CAPACITY = 0x800000
 PACKAGE_OFFSET = 0x10000
 
 
@@ -80,18 +80,22 @@ def configure_boot0(data: bytes, profile: dict, reader: bytes, route: str) -> by
     return bytes(result)
 
 
-def build_image(boot0: bytes, profile: dict, reader: bytes, firmware: bytes, route: str):
+def build_image(
+    boot0: bytes, profile: dict, reader: bytes, firmware: bytes, route: str, capacity=CAPACITY
+):
+    capacity = parse_flash_size(capacity)
+    model = flash_model(capacity)
     configured = configure_boot0(boot0, profile, reader, route)
     package = make_package(firmware)
-    require(len(package) <= CAPACITY - PACKAGE_OFFSET, "Application package exceeds W25Q64")
-    image = bytearray(b"\xff" * CAPACITY)
+    require(len(package) <= capacity - PACKAGE_OFFSET, f"Application package exceeds {model} flash")
+    image = bytearray(b"\xff" * capacity)
     image[: len(configured)] = configured
     image[PACKAGE_OFFSET : PACKAGE_OFFSET + len(package)] = package
     report = {
         "format": "r328-spinor-linear-v1",
         "handoff": "BROM -> boot0 DDR init -> source NOR reader -> direct bare-metal app",
         "hardware_tested": False,
-        "model": profile["model"],
+        "model": model,
         "image_length": len(image),
         "boot0_offset": 0,
         "boot0_length": len(configured),
@@ -129,6 +133,7 @@ def main() -> None:
         sub = commands.add_parser(command)
         sub.add_argument("--boot0", type=Path, default=ROOT / "prebuilt/r328/boot0-spinand.bin")
         sub.add_argument("--profile", type=Path, default=ROOT / "prebuilt/r328/spinor.json")
+        sub.add_argument("--flash-size", default=CAPACITY, help="SPI NOR capacity, e.g. 16MB")
         sub.add_argument("--reader", type=Path, required=True)
         sub.add_argument("--reader-elf", type=Path, required=True)
         sub.add_argument("--firmware", type=Path, required=True)
@@ -168,6 +173,7 @@ def main() -> None:
         reader,
         firmware,
         args.uart0_route,
+        args.flash_size,
     )
     values = (image, package, boot0, (json.dumps(report, indent=2) + "\n").encode())
     for path, value in zip(outputs, values):

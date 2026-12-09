@@ -4,7 +4,12 @@
  */
 #include <stdint.h>
 
+#ifndef NOR_SIZE
 #define NOR_SIZE 0x00800000U
+#endif
+#if NOR_SIZE < 0x00100000U || NOR_SIZE > 0x01000000U || (NOR_SIZE & (NOR_SIZE - 1U)) != 0U
+#error "NOR_SIZE must be a supported power of two from 1 to 16 MiB"
+#endif
 #define PACKAGE_OFFSET 0x00010000U
 #define PACKAGE_BUFFER 0x42E00000U
 #define SPI_BASE 0x05010000U

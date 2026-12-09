@@ -4,19 +4,17 @@ Arduino-sunxi 是 Allwinner Sunxi 的裸机 Arduino framework，搭配独立的 
 
 ## 编译和安装
 
-需要 PlatformIO Core 6.x。GNU Arm Embedded 由 PlatformIO 安装。仓库里的 [BringUp](examples/BringUp) 默认选择 DRAM 环境。另有 [Arduino 官方例程移植](examples/Arduino) 和用于扫描 I²C 总线的 [WireScan](examples/WireScan)。
+需要 PlatformIO Core 6.x。GNU Arm Toolchain 由 PlatformIO 安装。
 
 ```sh
 pio run -d Arduino-sunxi/examples/BringUp
 ```
 
-仓库内的例程直接从 Git 安装 platform 和 framework。自己的项目也可以使用同样的配置。
+选择 `framework = arduino` 后，PlatformIO 会按平台配置从 Git 安装 Arduino-sunxi。仓库内的例程使用同样的配置。
 
 ```ini
 [env:r328s3]
 platform = https://github.com/redstonee/platform-sunxi.git
-platform_packages =
-    framework-arduino-sunxi @ https://github.com/redstonee/Arduino-sunxi.git
 board = r328s3
 framework = arduino
 upload_protocol = fel-dram

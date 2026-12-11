@@ -47,4 +47,9 @@ inline void dataSyncBarrier()
     R328_DSB();
 }
 
+inline bool startSecondaryCore(void (*entry)(void *), void *argument)
+{
+    return HAL_CPU_StartCPU1(entry, argument) == HAL_OK;
+}
+
 } // namespace sunxi

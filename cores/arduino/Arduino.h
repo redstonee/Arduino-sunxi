@@ -19,6 +19,8 @@ extern "C"
     int digitalPinToInterrupt(pin_size_t pin);
     bool digitalPinHasPWM(pin_size_t pin);
     pin_size_t analogInputToDigitalPin(int channel);
+    void setup1(void);
+    void loop1(void);
 #ifdef __cplusplus
 }
 #include "api/HardwareSerial.h"
